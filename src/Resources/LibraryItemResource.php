@@ -13,7 +13,6 @@ use Filament\Actions\ForceDeleteBulkAction;
 use Filament\Actions\RestoreAction;
 use Filament\Actions\RestoreBulkAction;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\SpatieMediaLibraryFileUpload;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Pages\PageRegistration;
@@ -22,6 +21,7 @@ use Filament\Schemas\Schema;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Tapp\FilamentLibrary\FilamentLibraryPlugin;
+use Tapp\FilamentLibrary\Forms\Components\LibraryMediaLibraryFileUpload;
 use Tapp\FilamentLibrary\Models\LibraryItem;
 use Tapp\FilamentLibrary\Resources\RelationManagers\LibraryItemPermissionsRelationManager;
 use Tapp\FilamentLibrary\Tables\Actions\BulkManagePermissionsAction;
@@ -128,11 +128,10 @@ class LibraryItemResource extends Resource
                     ->rows(3),
 
                 // File form fields
-                SpatieMediaLibraryFileUpload::make('files')
+                LibraryMediaLibraryFileUpload::make('files')
                     ->label('File')
                     ->visible(fn (callable $get) => $get('type') === 'file')
-                    ->required(fn (callable $get) => $get('type') === 'file')
-                    ->maxSize(512000), // 500MB
+                    ->required(fn (callable $get) => $get('type') === 'file'),
 
                 // Link form fields
                 TextInput::make('external_url')
