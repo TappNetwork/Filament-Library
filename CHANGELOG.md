@@ -2,6 +2,12 @@
 
 All notable changes to `:package_name` will be documented in this file.
 
+## Unreleased
+
+### Fixed
+
+* Library uploads enforce `media-library.max_file_size` on the file field (Spatie bytes, Filament kilobytes) and show a validation error when a file is too large or the temporary upload is missing, instead of a 500. The library item and its media are saved in one database transaction, so a failed attach does not leave an empty library item.
+
 ## v1.4.2 - 2026-10-30
 
 ### What's Changed
