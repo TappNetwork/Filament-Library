@@ -4,12 +4,14 @@ namespace Tapp\FilamentLibrary\Resources\Pages;
 
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
-use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Pages\ListRecords;
+use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Builder;
 use Tapp\FilamentLibrary\FilamentLibraryPlugin;
 use Tapp\FilamentLibrary\Resources\LibraryItemResource;
+use Tapp\FilamentLibrary\Support\LibraryStorage;
+use Tapp\FilamentLibrary\Support\LibraryUploads;
 
 class MyLibrary extends ListRecords
 {
@@ -92,34 +94,22 @@ class MyLibrary extends ListRecords
                 ->label('Upload File')
                 ->icon('heroicon-o-document-plus')
                 ->schema([
-                    FileUpload::make('file')
-                        ->label('Upload File')
-                        ->required()
-                        ->maxSize(512000) // 500MB
-                        ->disk('public')
-                        ->directory('library-files')
-                        ->visibility('private')
-                        ->preserveFilenames(),
+                    LibraryUploads::fileUploadField(),
                 ])
-                ->action(function (array $data): void {
+                ->action(function (array $data, Schema $schema): void {
                     $user = auth()->user();
                     $personalFolder = FilamentLibraryPlugin::libraryItemModelClass()::ensurePersonalFolder($user);
                     $filePath = $data['file'];
                     $fileName = basename($filePath);
 
-                    $libraryItem = FilamentLibraryPlugin::libraryItemModelClass()::create([
+                    LibraryUploads::createLibraryFile([
                         'name' => $fileName,
                         'type' => 'file',
                         'parent_id' => $personalFolder->id,
                         'created_by' => $user->id,
                         'updated_by' => $user->id,
                         'general_access' => 'private',
-                    ]);
-
-                    $libraryItem->addMediaFromDisk($filePath, 'public')
-                        ->usingName($fileName)
-                        ->usingFileName($fileName)
-                        ->toMediaCollection();
+                    ], $filePath, disk: LibraryStorage::disk(), errorKey: LibraryUploads::errorKeyFor($schema));
 
                     $this->redirect(static::getResource()::getUrl('my-documents'));
                 }),

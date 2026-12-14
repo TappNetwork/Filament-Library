@@ -3,12 +3,12 @@
 namespace Tapp\FilamentLibrary\Resources\Pages;
 
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\SpatieMediaLibraryFileUpload;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Str;
 use Tapp\FilamentLibrary\FilamentLibraryPlugin;
+use Tapp\FilamentLibrary\Forms\Components\LibraryMediaLibraryFileUpload;
 use Tapp\FilamentLibrary\Resources\LibraryItemResource;
 use Tapp\FilamentLibrary\Rules\UniqueTagName;
 
@@ -44,9 +44,8 @@ class EditFile extends EditLibraryItemPage
                     ->required()
                     ->maxLength(255),
 
-                SpatieMediaLibraryFileUpload::make('files')
-                    ->label('File')
-                    ->maxSize(512000), // 500MB
+                LibraryMediaLibraryFileUpload::make('files')
+                    ->label('File'),
 
                 Textarea::make('link_description')
                     ->label('Description')

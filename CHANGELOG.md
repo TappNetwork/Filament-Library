@@ -4,6 +4,9 @@ All notable changes to `:package_name` will be documented in this file.
 
 ## Unreleased
 
+* Library uploads enforce `media-library.max_file_size` on the file field (Spatie bytes, Filament kilobytes) and show a validation error when a file is too large or the temporary upload is missing, instead of a 500. The library item and its media are saved in one database transaction, so a failed attach does not leave an empty library item.
+* Preview and download private library files through an authenticated route instead of a public `/storage` URL
+* Store new uploads on the configured private disk and never on the public disk
 * Library items can store firm path, library area, committee, and project tags
 * Manifest import lands each row as draft or pending and never auto-publishes
 * Search and library browse exclude draft, pending, and rejected items until a gatekeeper publishes them

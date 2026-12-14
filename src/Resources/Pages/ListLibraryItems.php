@@ -4,15 +4,17 @@ namespace Tapp\FilamentLibrary\Resources\Pages;
 
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
-use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Pages\ListRecords;
+use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Builder;
 use Tapp\FilamentLibrary\FilamentLibraryPlugin;
 use Tapp\FilamentLibrary\Models\LibraryItem;
 use Tapp\FilamentLibrary\Resources\LibraryItemResource;
 use Tapp\FilamentLibrary\Support\LibraryFolderBreadcrumbPath;
+use Tapp\FilamentLibrary\Support\LibraryStorage;
+use Tapp\FilamentLibrary\Support\LibraryUploads;
 
 class ListLibraryItems extends ListRecords
 {
@@ -123,35 +125,19 @@ class ListLibraryItems extends ListRecords
                     return FilamentLibraryPlugin::isLibraryAdmin($user);
                 })
                 ->schema([
-                    FileUpload::make('file')
-                        ->label('Upload File')
-                        ->required()
-                        ->maxSize(512000) // 500MB
-                        ->disk('public')
-                        ->directory('library-files')
-                        ->visibility('private')
-                        ->preserveFilenames(),
+                    LibraryUploads::fileUploadField(),
                 ])
-                ->action(function (array $data): void {
+                ->action(function (array $data, Schema $schema): void {
                     $filePath = $data['file'];
-
-                    // Extract filename from the stored path
                     $fileName = basename($filePath);
 
-                    // Create the library item
-                    $libraryItem = FilamentLibraryPlugin::libraryItemModelClass()::create([
+                    LibraryUploads::createLibraryFile([
                         'name' => $fileName,
                         'type' => 'file',
                         'parent_id' => $this->parentId,
                         'created_by' => auth()->user()?->id,
                         'updated_by' => auth()->user()?->id,
-                    ]);
-
-                    // Associate the uploaded file with the library item using Spatie Media Library
-                    $libraryItem->addMediaFromDisk($filePath, 'public')
-                        ->usingName($fileName)
-                        ->usingFileName($fileName)
-                        ->toMediaCollection();
+                    ], $filePath, disk: LibraryStorage::disk(), errorKey: LibraryUploads::errorKeyFor($schema));
 
                     $this->redirect(static::getResource()::getUrl('index', $this->parentId ? ['parent' => $this->parentId] : []));
                 }),
