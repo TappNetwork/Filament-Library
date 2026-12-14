@@ -35,8 +35,10 @@ class LibraryFileController
             abort(404);
         }
 
-        $mimeType = is_string($media->mime_type) && $media->mime_type !== ''
-            ? $media->mime_type
+        $storedMimeType = $media->getAttribute('mime_type');
+
+        $mimeType = is_string($storedMimeType) && $storedMimeType !== ''
+            ? $storedMimeType
             : 'application/octet-stream';
 
         $filename = str_replace(['"', "\r", "\n"], '', (string) $media->file_name);

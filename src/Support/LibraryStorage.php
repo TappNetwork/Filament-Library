@@ -31,31 +31,29 @@ class LibraryStorage
 
     public static function uploadField(string $name = 'file'): FileUpload
     {
-        $disk = static::disk();
-
-        $upload = FileUpload::make($name)
-            ->label('Upload File')
-            ->required()
-            ->maxSize(512000)
-            ->disk($disk)
-            ->directory('library-files')
-            ->preserveFilenames();
-
-        if (config("filesystems.disks.{$disk}.driver") === 'local') {
-            $upload->visibility('private');
-        }
-
-        return $upload;
+        return LibraryUploads::fileUploadField($name);
     }
 
-    public static function attachUploadedFile(LibraryItem $libraryItem, string $storedPath): void
+    public static function attachUploadedFile(LibraryItem $libraryItem, string $storedPath, ?string $disk = null): void
     {
-        $disk = static::disk();
+        $disk = static::privateDisk($disk);
         $fileName = basename($storedPath);
 
         $libraryItem->addMediaFromDisk($storedPath, $disk)
             ->usingName($fileName)
             ->usingFileName($fileName)
             ->toMediaCollection('default', $disk);
+    }
+
+    /**
+     * Disk for a new upload. The public disk is never accepted.
+     */
+    public static function privateDisk(?string $disk = null): string
+    {
+        if (is_string($disk) && $disk !== '' && $disk !== 'public') {
+            return $disk;
+        }
+
+        return static::disk();
     }
 }
