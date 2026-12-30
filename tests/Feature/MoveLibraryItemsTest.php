@@ -217,6 +217,53 @@ test('moving into a file or a deleted folder is rejected', function (): void {
     expect($item->fresh()->parent_id)->toBe($folder->id);
 });
 
+test('an unknown or non-numeric destination id is rejected', function (int | string $destinationId): void {
+    $admin = moveLibraryUser('admin');
+    moveLibraryActAsAdmin($admin);
+
+    $folder = moveLibraryFolder($admin, 'Source folder');
+    $item = moveLibraryFile($admin, 'Movable file', $folder->id);
+
+    expect(fn () => app(MoveLibraryItemsService::class)->move([$item->id], $destinationId))
+        ->toThrow(CannotMoveLibraryItemsException::class);
+
+    expect($item->fresh()->parent_id)->toBe($folder->id);
+})->with([
+    'missing id' => 999999,
+    'zero' => 0,
+    'non-numeric' => 'not-a-folder',
+]);
+
+test('an admin drag and drop request with an unknown destination is rejected', function (): void {
+    $admin = moveLibraryUser('admin');
+    $folder = moveLibraryFolder($admin, 'Source folder');
+    $file = moveLibraryFile($admin, 'Nested file', $folder->id);
+
+    moveLibraryActAs($admin, isAdmin: true);
+
+    Livewire::actingAs($admin)
+        ->withQueryParams(['parent' => $folder->id])
+        ->test(ListLibraryItems::class)
+        ->call('dropLibraryItem', $file->id, 999999)
+        ->assertNotified('Unable to move item');
+
+    expect($file->fresh()->parent_id)->toBe($folder->id);
+});
+
+test('destination options include the full folder path', function (): void {
+    $admin = moveLibraryUser('admin');
+    moveLibraryActAsAdmin($admin);
+
+    $parent = moveLibraryFolder($admin, 'Parent folder');
+    $child = moveLibraryFolder($admin, 'Child folder', $parent->id);
+
+    $options = app(MoveLibraryItemsService::class)->destinationOptions();
+
+    expect($options[MoveLibraryItemsService::ROOT_DESTINATION])->toBe('Library root')
+        ->and($options[(string) $parent->id])->toBe('Parent folder')
+        ->and($options[(string) $child->id])->toBe('Parent folder/Child folder');
+});
+
 test('a slug collision including with a soft deleted item gets a unique slug', function (): void {
     $admin = moveLibraryUser('admin');
     moveLibraryActAsAdmin($admin);
@@ -293,21 +340,16 @@ test('a non admin user cannot see move controls or move items', function (string
         ->assertTableActionHidden('move', $file)
         ->assertTableBulkActionHidden('move');
 
-    try {
-        Livewire::actingAs($actor)
-            ->withQueryParams(['parent' => $folder->id])
-            ->test(ListLibraryItems::class)
-            ->callTableAction('move', $file, ['destination_id' => (string) $destination->id]);
-    } catch (Throwable) {
-    }
+    expect($file->fresh()->parent_id)->toBe($folder->id);
 
-    try {
-        Livewire::actingAs($actor)
-            ->withQueryParams(['parent' => $folder->id])
-            ->test(ListLibraryItems::class)
-            ->call('dropLibraryItem', $file->id, $destination->id);
-    } catch (Throwable) {
-    }
+    Livewire::actingAs($actor)
+        ->withQueryParams(['parent' => $folder->id])
+        ->test(ListLibraryItems::class)
+        ->call('dropLibraryItem', $file->id, $destination->id)
+        ->assertNotified('Unable to move item');
+
+    expect(fn () => app(MoveLibraryItemsService::class)->move([$file->id], $destination->id))
+        ->toThrow(CannotMoveLibraryItemsException::class, 'Only library administrators can move items.');
 
     expect($file->fresh()->parent_id)->toBe($folder->id);
 })->with(['creator', 'editor', 'viewer']);

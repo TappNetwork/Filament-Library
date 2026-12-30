@@ -31,8 +31,9 @@ class MoveLibraryItemsService
         }
 
         $modelClass = FilamentLibraryPlugin::libraryItemModelClass();
+        $movedItems = [];
 
-        $modelClass::query()->getConnection()->transaction(function () use ($modelClass, $itemIds, $destinationId): void {
+        $modelClass::query()->getConnection()->transaction(function () use ($modelClass, $itemIds, $destinationId, &$movedItems): void {
             $this->assertLibraryAdmin();
 
             /** @var Collection<int, LibraryItem> $items */
@@ -48,6 +49,7 @@ class MoveLibraryItemsService
             }
 
             $destination = $this->lockDestination($destinationId);
+            $this->assertDestinationFound($destinationId, $destination);
 
             foreach ($items as $item) {
                 $this->assertCanMoveItem($item, $destination);
@@ -56,9 +58,15 @@ class MoveLibraryItemsService
             $itemsToMove = $this->topLevelItems($items);
 
             foreach ($itemsToMove as $item) {
-                $this->moveItem($item, $destination);
+                if ($this->moveItem($item, $destination)) {
+                    $movedItems[] = $item;
+                }
             }
         });
+
+        foreach ($movedItems as $movedItem) {
+            LibraryFolderBreadcrumbPath::forgetForItemAndDescendantFolders($movedItem);
+        }
     }
 
     /**
@@ -92,6 +100,8 @@ class MoveLibraryItemsService
             ? null
             : $modelClass::query()->withTrashed()->find($destinationId);
 
+        $this->assertDestinationFound($destinationId, $destination);
+
         foreach ($items as $item) {
             $this->assertCanMoveItem($item, $destination);
         }
@@ -116,12 +126,15 @@ class MoveLibraryItemsService
             self::ROOT_DESTINATION => 'Library root',
         ];
 
-        foreach ($query->get() as $folder) {
+        /** @var Collection<int, LibraryItem> $folders */
+        $folders = $query->get()->keyBy('id');
+
+        foreach ($folders as $folder) {
             if (in_array($folder->id, $excludedIds, true)) {
                 continue;
             }
 
-            $options[(string) $folder->id] = $folder->getPath();
+            $options[(string) $folder->id] = $this->pathFromLoadedFolders($folder, $folders);
         }
 
         return $options;
@@ -129,24 +142,24 @@ class MoveLibraryItemsService
 
     public function isPersonalFolder(LibraryItem $item): bool
     {
-        $userModel = $this->userModelClass();
-
-        if (! class_exists($userModel)) {
-            return false;
-        }
-
-        return $userModel::query()
-            ->where('personal_folder_id', $item->id)
-            ->exists();
+        return in_array($item->id, $this->personalFolderIds(), true);
     }
 
     public function normalizeDestinationId(int | string | null $destinationId): ?int
     {
-        if ($destinationId === null || $destinationId === '' || $destinationId === self::ROOT_DESTINATION || $destinationId === 0 || $destinationId === '0') {
+        if ($destinationId === null || $destinationId === '' || $destinationId === self::ROOT_DESTINATION) {
             return null;
         }
 
-        return (int) $destinationId;
+        if (is_int($destinationId) && $destinationId > 0) {
+            return $destinationId;
+        }
+
+        if (is_string($destinationId) && ctype_digit($destinationId) && (int) $destinationId > 0) {
+            return (int) $destinationId;
+        }
+
+        throw new CannotMoveLibraryItemsException('Items can only be moved into an existing folder or the library root.');
     }
 
     protected function assertLibraryAdmin(): void
@@ -171,6 +184,13 @@ class MoveLibraryItemsService
             ->find($destinationId);
 
         return $destination;
+    }
+
+    protected function assertDestinationFound(?int $destinationId, ?LibraryItem $destination): void
+    {
+        if ($destinationId !== null && $destination === null) {
+            throw new CannotMoveLibraryItemsException('Items can only be moved into an existing folder or the library root.');
+        }
     }
 
     protected function assertCanMoveItem(LibraryItem $item, ?LibraryItem $destination): void
@@ -248,12 +268,12 @@ class MoveLibraryItemsService
         })->values();
     }
 
-    protected function moveItem(LibraryItem $item, ?LibraryItem $destination): void
+    protected function moveItem(LibraryItem $item, ?LibraryItem $destination): bool
     {
         $destinationId = $destination?->id;
 
         if ((int) $item->parent_id === (int) $destinationId || ($item->parent_id === null && $destinationId === null)) {
-            return;
+            return false;
         }
 
         $modelClass = FilamentLibraryPlugin::libraryItemModelClass();
@@ -273,7 +293,68 @@ class MoveLibraryItemsService
 
         $item->save();
 
-        LibraryFolderBreadcrumbPath::forgetForItemAndDescendantFolders($item);
+        return true;
+    }
+
+    /**
+     * @param  Collection<int, LibraryItem>  $folders
+     */
+    protected function pathFromLoadedFolders(LibraryItem $folder, Collection $folders): string
+    {
+        $names = [$folder->name];
+        $parentId = $folder->parent_id;
+        $guard = 0;
+
+        while ($parentId && $guard < 1000) {
+            $parent = $folders->get($parentId);
+
+            if (! $parent instanceof LibraryItem) {
+                break;
+            }
+
+            array_unshift($names, $parent->name);
+            $parentId = $parent->parent_id;
+            $guard++;
+        }
+
+        return implode('/', $names);
+    }
+
+    /**
+     * @return list<int>
+     */
+    protected function personalFolderIds(): array
+    {
+        $request = request();
+        $cacheKey = 'filament-library.personal_folder_ids';
+
+        if ($request->attributes->has($cacheKey)) {
+            /** @var list<int> $cachedIds */
+            $cachedIds = $request->attributes->get($cacheKey);
+
+            return $cachedIds;
+        }
+
+        $userModel = $this->userModelClass();
+
+        if (! class_exists($userModel)) {
+            $request->attributes->set($cacheKey, []);
+
+            return [];
+        }
+
+        /** @var list<int> $ids */
+        $ids = $userModel::query()
+            ->whereNotNull('personal_folder_id')
+            ->pluck('personal_folder_id')
+            ->map(fn (mixed $id): int => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        $request->attributes->set($cacheKey, $ids);
+
+        return $ids;
     }
 
     protected function isSelfOrDescendant(LibraryItem $folder, LibraryItem $destination): bool
