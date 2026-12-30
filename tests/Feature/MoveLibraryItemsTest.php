@@ -339,6 +339,45 @@ test('an admin can move an item with the row and bulk actions', function (): voi
     expect($link->fresh()->parent_id)->toBe($destination->id);
 });
 
+test('the library root drop target is hidden on the library root page', function (): void {
+    $admin = moveLibraryUser('admin');
+    moveLibraryActAs($admin, isAdmin: true);
+    moveLibraryFile($admin, 'Root file');
+
+    Livewire::actingAs($admin)
+        ->test(ListLibraryItems::class)
+        ->assertDontSee('Drop here to move to the library root');
+});
+
+test('the library root drop target is shown inside a folder', function (): void {
+    $admin = moveLibraryUser('admin');
+    $folder = moveLibraryFolder($admin, 'Source folder');
+    moveLibraryFile($admin, 'Nested file', $folder->id);
+
+    moveLibraryActAs($admin, isAdmin: true);
+
+    Livewire::actingAs($admin)
+        ->withQueryParams(['parent' => $folder->id])
+        ->test(ListLibraryItems::class)
+        ->assertSee('Drop here to move to the library root');
+});
+
+test('non-admins do not see the library root drop target inside a folder', function (): void {
+    $admin = moveLibraryUser('admin');
+    $viewer = moveLibraryUser('viewer');
+    $folder = moveLibraryFolder($admin, 'Source folder');
+    moveLibraryFile($admin, 'Nested file', $folder->id);
+
+    $folder->update(['general_access' => 'anyone_can_view']);
+
+    moveLibraryActAs($viewer, isAdmin: false);
+
+    Livewire::actingAs($viewer)
+        ->withQueryParams(['parent' => $folder->id])
+        ->test(ListLibraryItems::class)
+        ->assertDontSee('Drop here to move to the library root');
+});
+
 test('an admin drag and drop request asks for confirmation before moving', function (): void {
     $admin = moveLibraryUser('admin');
     $source = moveLibraryFolder($admin, 'Source folder');

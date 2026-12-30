@@ -1,15 +1,18 @@
 @php
     $isLibraryAdmin = auth()->user() && \Tapp\FilamentLibrary\FilamentLibraryPlugin::isLibraryAdmin(auth()->user());
+    $canDropToLibraryRoot = $canDropToLibraryRoot ?? false;
 @endphp
 
 @if ($isLibraryAdmin)
-    <div
-        class="library-move-root-target"
-        data-library-drop-root="true"
-        style="margin-bottom: 0.75rem; padding: 0.75rem 1rem; border: 1px dashed #9ca3af; border-radius: 0.5rem; color: #4b5563;"
-    >
-        Drop here to move to the library root
-    </div>
+    @if ($canDropToLibraryRoot)
+        <div
+            class="library-move-root-target"
+            data-library-drop-root="true"
+            style="margin-bottom: 0.75rem; padding: 0.75rem 1rem; border: 1px dashed #9ca3af; border-radius: 0.5rem; color: #4b5563;"
+        >
+            Drop here to move to the library root
+        </div>
+    @endif
 
     <script>
         (function () {

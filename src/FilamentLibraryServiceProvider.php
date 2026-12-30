@@ -10,6 +10,8 @@ use Filament\Support\Facades\FilamentView;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Schema;
+use Livewire\Livewire;
+use Livewire\Mechanisms\HandleComponents\HandleComponents;
 use Spatie\LaravelPackageTools\Commands\InstallCommand;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
@@ -183,9 +185,28 @@ class FilamentLibraryServiceProvider extends PackageServiceProvider
     {
         FilamentView::registerRenderHook(
             PanelsRenderHook::RESOURCE_PAGES_LIST_RECORDS_TABLE_BEFORE,
-            fn (): string => view('filament-library::library-move-drag-drop')->render(),
+            fn (): string => view('filament-library::library-move-drag-drop', [
+                'canDropToLibraryRoot' => $this->isViewingLibraryFolder(),
+            ])->render(),
             scopes: ListLibraryItems::class,
         );
+    }
+
+    protected function isViewingLibraryFolder(): bool
+    {
+        $component = Livewire::current();
+
+        if ($component instanceof ListLibraryItems) {
+            return filled($component->parentId);
+        }
+
+        foreach (array_reverse(HandleComponents::$componentStack) as $stackedComponent) {
+            if ($stackedComponent instanceof ListLibraryItems) {
+                return filled($stackedComponent->parentId);
+            }
+        }
+
+        return filled(request()->query('parent'));
     }
 
     /**
