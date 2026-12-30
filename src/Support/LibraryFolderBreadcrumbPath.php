@@ -95,6 +95,60 @@ final class LibraryFolderBreadcrumbPath
         return $path;
     }
 
+    public static function forgetForItemAndDescendantFolders(LibraryItem $item): void
+    {
+        foreach (self::folderIdsForItemAndDescendants($item) as $folderId) {
+            cache()->forget(self::cacheKey($folderId));
+        }
+    }
+
+    /**
+     * @return list<int>
+     */
+    private static function folderIdsForItemAndDescendants(LibraryItem $item): array
+    {
+        $itemId = $item->getKey();
+
+        if (! is_int($itemId) && ! is_numeric($itemId)) {
+            return [];
+        }
+
+        $itemId = (int) $itemId;
+
+        $ids = [$itemId];
+
+        if ($item->type !== 'folder') {
+            return $ids;
+        }
+
+        /** @var class-string<LibraryItem> $modelClass */
+        $modelClass = FilamentLibraryPlugin::libraryItemModelClass();
+        $queue = [$itemId];
+
+        while ($queue !== []) {
+            $parentId = array_shift($queue);
+
+            $childIds = $modelClass::query()
+                ->withTrashed()
+                ->where('parent_id', $parentId)
+                ->where('type', 'folder')
+                ->pluck('id')
+                ->all();
+
+            foreach ($childIds as $childId) {
+                if (! is_int($childId) && ! is_numeric($childId)) {
+                    continue;
+                }
+
+                $childId = (int) $childId;
+                $ids[] = $childId;
+                $queue[] = $childId;
+            }
+        }
+
+        return $ids;
+    }
+
     private static function cacheKey(int $folderId): string
     {
         $tenantSegment = 'global';

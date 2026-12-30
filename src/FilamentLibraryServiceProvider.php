@@ -6,6 +6,8 @@ use Filament\Support\Assets\Css;
 use Filament\Support\Assets\Js;
 use Filament\Support\Facades\FilamentAsset;
 use Filament\Support\Facades\FilamentIcon;
+use Filament\Support\Facades\FilamentView;
+use Filament\View\PanelsRenderHook;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Schema;
 use Spatie\LaravelPackageTools\Commands\InstallCommand;
@@ -19,6 +21,7 @@ use Tapp\FilamentLibrary\Events\LibraryFileStored;
 use Tapp\FilamentLibrary\Middleware\RedirectToCorrectEditPage;
 use Tapp\FilamentLibrary\Models\LibraryItem;
 use Tapp\FilamentLibrary\Policies\LibraryItemPolicy;
+use Tapp\FilamentLibrary\Resources\Pages\ListLibraryItems;
 
 class FilamentLibraryServiceProvider extends PackageServiceProvider
 {
@@ -102,6 +105,7 @@ class FilamentLibraryServiceProvider extends PackageServiceProvider
 
         $this->registerLibraryFileStoredEvent();
         $this->registerLibraryFileRestoredEvent();
+        $this->registerLibraryMoveDragDrop();
 
         // Publish views manually (optional)
         $this->publishes([
@@ -173,6 +177,15 @@ class FilamentLibraryServiceProvider extends PackageServiceProvider
     protected function getScriptData(): array
     {
         return [];
+    }
+
+    protected function registerLibraryMoveDragDrop(): void
+    {
+        FilamentView::registerRenderHook(
+            PanelsRenderHook::RESOURCE_PAGES_LIST_RECORDS_TABLE_BEFORE,
+            fn (): string => view('filament-library::library-move-drag-drop')->render(),
+            scopes: ListLibraryItems::class,
+        );
     }
 
     /**
