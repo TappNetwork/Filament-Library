@@ -6,12 +6,15 @@ use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Builder;
 use Tapp\FilamentLibrary\FilamentLibraryPlugin;
 use Tapp\FilamentLibrary\Models\LibraryItem;
 use Tapp\FilamentLibrary\Resources\LibraryItemResource;
+use Tapp\FilamentLibrary\Services\CannotMoveLibraryItemsException;
+use Tapp\FilamentLibrary\Services\MoveLibraryItemsService;
 use Tapp\FilamentLibrary\Support\LibraryFolderBreadcrumbPath;
 use Tapp\FilamentLibrary\Support\LibraryUploads;
 
@@ -203,6 +206,85 @@ class ListLibraryItems extends ListRecords
             });
 
         return $actions;
+    }
+
+    public function dropLibraryItem(int $itemId, int | string | null $destinationId = null): void
+    {
+        if (! FilamentLibraryPlugin::isLibraryAdmin(auth()->user())) {
+            Notification::make()
+                ->title('Unable to move item')
+                ->body('Only library administrators can move items.')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $service = app(MoveLibraryItemsService::class);
+
+        try {
+            $service->assertCanMove([$itemId], $destinationId);
+        } catch (CannotMoveLibraryItemsException $exception) {
+            Notification::make()
+                ->title('Unable to move item')
+                ->body($exception->getMessage())
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $modelClass = FilamentLibraryPlugin::libraryItemModelClass();
+        $item = $modelClass::query()->find($itemId);
+        $normalizedDestinationId = $service->normalizeDestinationId($destinationId);
+
+        if ($item && (($item->parent_id === null && $normalizedDestinationId === null) || (int) $item->parent_id === (int) $normalizedDestinationId)) {
+            return;
+        }
+
+        $this->mountAction('confirmDroppedMove', [
+            'itemId' => $itemId,
+            'destinationId' => $normalizedDestinationId,
+        ]);
+    }
+
+    public function confirmDroppedMoveAction(): Action
+    {
+        return Action::make('confirmDroppedMove')
+            ->requiresConfirmation()
+            ->modalHeading('Move item')
+            ->modalDescription(MoveLibraryItemsService::CONFIRMATION_MESSAGE)
+            ->modalSubmitActionLabel('Move')
+            ->authorize(fn (): bool => FilamentLibraryPlugin::isLibraryAdmin(auth()->user()))
+            ->action(function (array $arguments): void {
+                if (! FilamentLibraryPlugin::isLibraryAdmin(auth()->user())) {
+                    Notification::make()
+                        ->title('Unable to move item')
+                        ->body('Only library administrators can move items.')
+                        ->danger()
+                        ->send();
+
+                    return;
+                }
+
+                try {
+                    app(MoveLibraryItemsService::class)->move(
+                        [(int) ($arguments['itemId'] ?? 0)],
+                        $arguments['destinationId'] ?? null,
+                    );
+
+                    Notification::make()
+                        ->title('Item moved')
+                        ->success()
+                        ->send();
+                } catch (CannotMoveLibraryItemsException $exception) {
+                    Notification::make()
+                        ->title('Unable to move item')
+                        ->body($exception->getMessage())
+                        ->danger()
+                        ->send();
+                }
+            });
     }
 
     protected function getTableQuery(): Builder

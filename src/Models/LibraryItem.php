@@ -582,7 +582,7 @@ class LibraryItem extends Model implements HasMedia
     /**
      * Generate a unique slug for the given name and parent.
      */
-    protected static function generateUniqueSlug(string $name, ?int $parentId = null, ?int $excludeId = null): string
+    public static function generateUniqueSlug(string $name, ?int $parentId = null, ?int $excludeId = null): string
     {
         $baseSlug = Str::slug($name);
         $slug = $baseSlug;

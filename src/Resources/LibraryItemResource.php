@@ -23,8 +23,12 @@ use Filament\Tables\Table;
 use Tapp\FilamentLibrary\FilamentLibraryPlugin;
 use Tapp\FilamentLibrary\Forms\Components\LibraryMediaLibraryFileUpload;
 use Tapp\FilamentLibrary\Models\LibraryItem;
+use Tapp\FilamentLibrary\Resources\Pages\ListLibraryItems;
 use Tapp\FilamentLibrary\Resources\RelationManagers\LibraryItemPermissionsRelationManager;
+use Tapp\FilamentLibrary\Services\MoveLibraryItemsService;
 use Tapp\FilamentLibrary\Tables\Actions\BulkManagePermissionsAction;
+use Tapp\FilamentLibrary\Tables\Actions\BulkMoveLibraryItemsAction;
+use Tapp\FilamentLibrary\Tables\Actions\MoveLibraryItemAction;
 
 class LibraryItemResource extends Resource
 {
@@ -331,6 +335,7 @@ class LibraryItemResource extends Resource
 
                             return static::getUrl('index', $parentId ? ['parent' => $parentId] : []);
                         }),
+                    MoveLibraryItemAction::make(),
                 ])
                     ->icon('heroicon-m-ellipsis-vertical')
                     ->color('gray')
@@ -339,6 +344,7 @@ class LibraryItemResource extends Resource
             ->toolbarActions([
                 BulkActionGroup::make([
                     ...static::bulkManagePermissionsActions(),
+                    BulkMoveLibraryItemsAction::make(),
                     DeleteBulkAction::make()
                         ->visible(fn (): bool => auth()->user() && auth()->user()->can('deleteAny', static::getModel()))
                         ->successRedirectUrl(function () {
@@ -359,6 +365,35 @@ class LibraryItemResource extends Resource
                         }),
                 ]),
             ])
+            ->recordClasses(function (LibraryItem $record, $livewire): array {
+                if (! $livewire instanceof ListLibraryItems) {
+                    return [];
+                }
+
+                $user = auth()->user();
+
+                if (! $user || ! FilamentLibraryPlugin::isLibraryAdmin($user) || $record->trashed()) {
+                    return [];
+                }
+
+                if (app(MoveLibraryItemsService::class)->isPersonalFolder($record)) {
+                    return $record->type === 'folder'
+                        ? ['library-move-folder', 'library-move-folder-' . $record->id]
+                        : [];
+                }
+
+                $classes = [
+                    'library-move-item',
+                    'library-move-item-' . $record->id,
+                ];
+
+                if ($record->type === 'folder') {
+                    $classes[] = 'library-move-folder';
+                    $classes[] = 'library-move-folder-' . $record->id;
+                }
+
+                return $classes;
+            })
             ->recordUrl(function (LibraryItem $record): string {
                 // Cache URL generation to reduce computation during rapid navigation
                 $cacheKey = 'record_url_' . $record->id . '_' . $record->type;
@@ -381,7 +416,7 @@ class LibraryItemResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index' => Pages\ListLibraryItems::route('/'),
+            'index' => ListLibraryItems::route('/'),
             'my-documents' => Pages\MyLibrary::route('/my-documents'),
             ...static::sharedWithMePage(),
             'created-by-me' => Pages\CreatedByMe::route('/created-by-me'),
